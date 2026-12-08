@@ -65,7 +65,7 @@ struct PersApp: App {
 
     private func cycleTab(by offset: Int) {
         if store.page != .sessions && !store.showingMap { return }
-        let sessions = store.repos.flatMap(\.sessions)
+        let sessions = store.sessions
         guard let index = sessions.firstIndex(where: { $0.id == store.selectedId }) else { return }
         store.selectedId = sessions[(index + offset + sessions.count) % sessions.count].id
     }

@@ -13,16 +13,9 @@ struct SessionOverview: View {
             KeyHints(hints: [(KeyAction.label(.previousTab, .nextTab), "tab"), (KeyAction.newTab.label, "new"), (KeyAction.newWorktree.label, "worktree"),
                              (KeyAction.closeTab.label, "close"), (KeyAction.actions.label, "actions"), (KeyAction.map.label, "map")])
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14) {
-                    ForEach(store.repos) { repo in
-                        VStack(alignment: .leading, spacing: 4) {
-                            NamePlate(name: repo.name.uppercased(), color: Theme.cyan)
-                                .lineLimit(1)
-                                .padding(.leading, 4)
-                            ForEach(repo.sessions) { session in
-                                OverviewRow(session: session, selected: session.id == store.selectedId, navigator: navigator)
-                            }
-                        }
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(store.sessions) { session in
+                        OverviewRow(session: session, selected: session.id == store.selectedId, navigator: navigator)
                     }
                 }
                 .padding(.trailing, 14)
@@ -49,7 +42,7 @@ private struct OverviewRow: View {
                     .lineLimit(1)
                 HStack(spacing: 4) {
                     if session.workspaces.count == 1, let branch = session.git?.branch {
-                        Text(branch)
+                        Text("\(session.label(of: session.activeWorkspace)) ⎇ \(branch)")
                             .font(Theme.ui(12))
                             .opacity(0.7)
                             .lineLimit(1)

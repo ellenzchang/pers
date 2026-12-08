@@ -92,7 +92,7 @@ To use the skill from other repos, copy the folder to `~/.claude/skills/pers-cre
 ## Features
 
 **Claude sessions**
-- Tabs grouped by repo, each running its own `claude` session; sessions and chat history are saved and restored.
+- Tabs, each showing its repo and branch and running its own `claude` session; sessions and chat history are saved and restored.
 - A tab follows the repos Claude edits files in or runs `cd`/`git -C` commands in. Its git state, diff, log and actions show the repo Claude last worked in, and ⌘⇧R steps through the others.
 - Choose the model (Opus, Sonnet, Haiku), permission mode (manual, accept edits, plan, auto, don't ask, bypass) and effort (low to max) per tab, with shortcuts to cycle them.
 - Streaming chat with markdown, syntax-highlighted code and inline diffs for Edit and Write tool calls.
