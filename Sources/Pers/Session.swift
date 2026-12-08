@@ -83,6 +83,9 @@ final class Session: ObservableObject, Identifiable {
     /// Tool calls waiting for their result: the paths each may have changed, and when it started.
     private var pendingWork: [String: (paths: [String], started: Date)] = [:]
     private var shellDirectory: String?
+    /// The folder the tab's terminal last reported, so `cd` there can be passed on to Claude.
+    private var terminalDirectory: String?
+    private var movedTo: String?
 
     init(directory: String, model: ClaudeModel = .sonnet, mode: PermissionMode = .acceptEdits) {
         id = UUID()
@@ -216,6 +219,23 @@ final class Session: ObservableObject, Identifiable {
                     if !self.workspaces.contains(where: { $0.path == path }) { self.workspaces.append(entered) }
                     self.selectWorkspace(path)
                 }
+            }
+        }
+    }
+
+    /// Claude keeps running in its launch folder, since `--resume` only finds sessions recorded there, and is told where
+    /// the terminal went instead. The folder's checkout joins the workspaces like one Claude worked in.
+    private func follow(_ folder: String) {
+        movedTo = folder == directory ? nil : folder
+        let directory = directory
+        Task.detached {
+            let launch = Git.workspace(containing: directory)
+            let entered = Git.workspace(containing: folder) ?? Workspace(path: folder, repo: folder)
+            await MainActor.run {
+                guard self.directory == directory else { return }
+                let path = entered.path == launch?.path ? directory : entered.path
+                if !self.workspaces.contains(where: { $0.path == path }) { self.workspaces.append(entered) }
+                self.selectWorkspace(path)
             }
         }
     }
@@ -430,9 +450,11 @@ final class Session: ObservableObject, Identifiable {
         }
         self.process = process
         input = stdin.fileHandleForWriting
-        let advice: [[String: Any]] = pendingAdvice.isEmpty ? [] : [["type": "text", "text": Self.advicePreamble + pendingAdvice.joined(separator: "\n\n")]]
+        var notes: [[String: Any]] = pendingAdvice.isEmpty ? [] : [["type": "text", "text": Self.advicePreamble + pendingAdvice.joined(separator: "\n\n")]]
+        if let movedTo { notes.append(["type": "text", "text": "The user's terminal moved to \(movedTo). Work there unless they say otherwise."]) }
         pendingAdvice = []
-        let content: Any = attached.isEmpty && advice.isEmpty ? text : advice + attached.map { image in
+        movedTo = nil
+        let content: Any = attached.isEmpty && notes.isEmpty ? text : notes + attached.map { image in
             ["type": "image", "source": ["type": "base64", "media_type": "image/png", "data": image.base64EncodedString()]]
         } + (text.trimmed.isEmpty ? [] : [["type": "text", "text": text]])
         write(["type": "user", "message": ["role": "user", "content": content]])
@@ -559,14 +581,15 @@ final class Session: ObservableObject, Identifiable {
         }
         shell.onPrompt = { [weak self] status, cwd in
             guard let self else { return }
-            // Moving folders starts a new Claude session, which would cut off a turn in progress.
-            if cwd != directory, !isBusy { directory = cwd }
+            if cwd != (terminalDirectory ?? directory) { follow(cwd) }
+            terminalDirectory = cwd
             finishCommand(interrupted: status == 130)
         }
         shell.onExit = { [weak self] in
             guard let self else { return }
             finishCommand(interrupted: true)
             self.shell = nil
+            terminalDirectory = nil
             showingTerminal = false
             commandRows = [:]
         }
