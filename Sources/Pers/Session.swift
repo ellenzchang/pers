@@ -147,7 +147,9 @@ final class Session: ObservableObject, Identifiable {
                         workspaces: workspaces, workspace: workspace)
     }
 
-    var title: String { (workspace as NSString).lastPathComponent }
+    var title: String { (directory as NSString).lastPathComponent }
+    /// The overview groups by this rather than `repoPath`, so the tab stays put while Claude moves between repos.
+    var launchRepo: String { workspaces[0].repo }
     var activeWorkspace: Workspace { workspaces.first { $0.path == workspace } ?? Workspace(path: workspace, repo: workspace) }
     var repoPath: String { activeWorkspace.repo }
     var logIdentity: String { "\(id)-\(resets)" }
@@ -162,12 +164,13 @@ final class Session: ObservableObject, Identifiable {
         Task.detached {
             let states = paths.reduce(into: [String: GitInfo]()) { $0[$1] = Git.info(at: $1) }
             await MainActor.run {
-                self.gitStates = states
-                self.workspaces = self.workspaces.map { entry in
+                if self.gitStates != states { self.gitStates = states }
+                let workspaces = self.workspaces.map { entry in
                     var entry = entry
                     entry.repo = states[entry.path]?.repoPath ?? entry.repo
                     return entry
                 }
+                if self.workspaces != workspaces { self.workspaces = workspaces }
             }
         }
     }
@@ -209,7 +212,7 @@ final class Session: ObservableObject, Identifiable {
                 .filter { Git.changed(in: $0.path, since: start) }
             await MainActor.run {
                 guard self.directory == directory else { return }
-                if let launch { self.workspaces[0].repo = launch.repo }
+                if let launch, self.workspaces[0].repo != launch.repo { self.workspaces[0].repo = launch.repo }
                 for entered in found {
                     let path = entered.path == launch?.path ? directory : entered.path
                     if !self.workspaces.contains(where: { $0.path == path }) { self.workspaces.append(entered) }
@@ -1066,8 +1069,8 @@ final class AppStore: ObservableObject {
 
     /// The overview's rows: sessions grouped by repo, repos sorted by folder name.
     var repos: [RepoGroup] {
-        let paths = sessions.map(\.repoPath).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        return paths.map { path in RepoGroup(path: path, sessions: sessions.filter { $0.repoPath == path }) }
+        let paths = sessions.map(\.launchRepo).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        return paths.map { path in RepoGroup(path: path, sessions: sessions.filter { $0.launchRepo == path }) }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 

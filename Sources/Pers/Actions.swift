@@ -290,7 +290,7 @@ struct ActionPanel: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("runs in \(session.title)")
+            Text("runs in \(session.activeWorkspace.name)")
                 .font(Theme.ui(12))
                 .foregroundStyle(Theme.dim)
                 .lineLimit(1)
