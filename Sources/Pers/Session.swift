@@ -824,9 +824,11 @@ final class Session: ObservableObject, Identifiable {
     }
 
     private func track(_ urls: [String]) {
-        let new = urls.filter { url in !pullRequests.contains { $0.url == url } }
-        guard !new.isEmpty else { return }
-        pullRequests += new.map { PullRequest(url: $0) }
+        let count = pullRequests.count
+        for url in urls where !pullRequests.contains(where: { $0.url == url }) {
+            pullRequests.append(PullRequest(url: url))
+        }
+        guard pullRequests.count > count else { return }
         refreshPullRequests()
         pullRequestTimer = pullRequestTimer ?? Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {

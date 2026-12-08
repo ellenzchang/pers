@@ -136,6 +136,10 @@ struct MessageLog: View {
         withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id, anchor: .top) }
     }
 
+    private var pullRequestHint: [(key: String, action: String)] {
+        session.pullRequests.isEmpty ? [] : [(KeyAction.pullRequests.label, "PRs")]
+    }
+
     private var navigationHints: [(key: String, action: String)] {
         [(KeyAction.label(.down, .up), "message"), (KeyAction.label(.top, .bottom), "first/last"),
          (KeyAction.fork.label, navigator.forkArmed ? "again to fork from this message" : "fork"),
@@ -500,7 +504,7 @@ struct DialogueBox: View {
                 .background(Theme.codeBackground.opacity(isShell && !inTerminal ? 0.9 : 0))
                 .panel(accent: plateColor, dark: inTerminal, padding: 16, morphing: true)
                 .overlay(alignment: .bottomTrailing) {
-                    KeyHints(hints: navigationHints + [(KeyAction.label(.previousModel, .nextModel), "model"), (KeyAction.nextMode.label, "mode"),
+                    KeyHints(hints: navigationHints + pullRequestHint + [(KeyAction.label(.previousModel, .nextModel), "model"), (KeyAction.nextMode.label, "mode"),
                                                        (KeyAction.nextEffort.label, "effort"), (KeyAction.reset.label, "reset"), (KeyAction.load.label, "load")])
                         .padding(.horizontal, 10)
                         .background(Slant(amount: 6).fill(Theme.deep.opacity(0.9)))
@@ -527,6 +531,10 @@ struct DialogueBox: View {
             LoadData(session: session)
                 .environmentObject(store)
         }
+    }
+
+    private var pullRequestHint: [(key: String, action: String)] {
+        session.pullRequests.isEmpty ? [] : [(KeyAction.pullRequests.label, "PRs")]
     }
 
     private var navigationHints: [(key: String, action: String)] {
