@@ -413,6 +413,7 @@ struct DialogueBox: View {
     @ViewState private var stashedDraft = ""
     @ViewState private var mode = ClaudeBar.Mode.claude
     @ViewState private var exitArmed = false
+    @ViewState private var commandIndex = 0
     @AppStorage(Self.showSpriteKey) private var showSprite = false
     @ObservedObject private var sprites = SpriteSettings.shared
 
@@ -485,6 +486,8 @@ struct DialogueBox: View {
                             }
                             .onChange(of: session.draft) {
                                 if let historyIndex, shownEntry != session.inputHistory[historyIndex] { self.historyIndex = nil }
+                                commandIndex = 0
+                                if session.draft.hasPrefix("/") { session.loadSlashCommands() }
                             }
                     }
                 }
@@ -512,6 +515,13 @@ struct DialogueBox: View {
                         .offset(y: 10)
                 }
                 .animation(.easeOut(duration: 0.15), value: isShell)
+                .overlay(alignment: .topLeading) {
+                    if !commandMatches.isEmpty {
+                        CommandPicker(commands: commandMatches, highlighted: min(commandIndex, commandMatches.count - 1), pick: complete)
+                            .alignmentGuide(.top) { $0[.bottom] + 4 }
+                            .preference(key: HoverCardShown.self, value: true)
+                    }
+                }
             }
 
             CommandMenu(entries: menuEntries, compact: navigator.active)
@@ -585,6 +595,7 @@ struct DialogueBox: View {
     }
 
     private func input(_ press: KeyPress) -> KeyPress.Result {
+        if typingCommand, pickCommand(press) == .handled { return .handled }
         let initial = press.phase == .down
         let browsing = choosing || navigator.active
         switch press.action(in: .chatInput) {
@@ -738,6 +749,42 @@ struct DialogueBox: View {
     private func show(_ entry: String) {
         mode = entry.hasPrefix(Session.terminalMarker) ? .terminal : .claude
         session.draft = mode == .terminal ? String(entry.dropFirst()) : entry
+    }
+
+    /// The draft is still a bare `/name`, so the arrow keys belong to the picker, even before the commands have loaded.
+    private var typingCommand: Bool {
+        mode == .claude && !isAnswering && !navigator.active && historyIndex == nil
+            && session.draft.hasPrefix("/") && !session.draft.contains(where: \.isWhitespace)
+    }
+
+    /// Commands named like the draft, those starting with it first.
+    private var commandMatches: [SlashCommand] {
+        guard typingCommand else { return [] }
+        let typed = session.draft.dropFirst().lowercased()
+        let starting = session.slashCommands.filter { $0.name.lowercased().hasPrefix(typed) }
+        let containing = session.slashCommands.filter { !$0.name.lowercased().hasPrefix(typed) && $0.name.lowercased().contains(typed) }
+        return starting + containing
+    }
+
+    private func pickCommand(_ press: KeyPress) -> KeyPress.Result {
+        let matches = commandMatches
+        let initial = press.phase == .down
+        let action = press.action(in: .chatInput)
+        guard !matches.isEmpty else { return action == .olderHistory || action == .newerHistory ? .handled : .ignored }
+        let index = min(commandIndex, matches.count - 1)
+        switch action {
+        case .olderHistory: commandIndex = max(index - 1, 0)
+        case .newerHistory: commandIndex = min(index + 1, matches.count - 1)
+        // A fully typed command sends as it is.
+        case .send where session.draft == "/" + matches[index].name: return .ignored
+        case .send where initial, .switchInput where initial, .acceptSuggestion where initial: complete(matches[index])
+        default: return .ignored
+        }
+        return .handled
+    }
+
+    private func complete(_ command: SlashCommand) {
+        session.draft = "/" + command.name + " "
     }
 
     private var suggestion: String? {
@@ -1123,6 +1170,57 @@ private struct PermissionBox: View {
                 .textSelection(.enabled)
         }
         OptionList(entries: promptEntries(prompt, session: session, navigator: navigator), highlighted: highlighted)
+    }
+}
+
+private struct CommandPicker: View {
+    var commands: [SlashCommand]
+    var highlighted: Int
+    var pick: (SlashCommand) -> Void
+
+    private static let rows = 6
+
+    /// The rows shown, a window that follows the highlight.
+    private var shown: Range<Int> {
+        let start = min(max(highlighted - Self.rows / 2, 0), max(commands.count - Self.rows, 0))
+        return start..<min(start + Self.rows, commands.count)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(shown, id: \.self) { position in
+                Button { pick(commands[position]) } label: { row(commands[position], active: position == highlighted) }
+                    .buttonStyle(.plain)
+            }
+            if commands.count > Self.rows {
+                Text("\(highlighted + 1)/\(commands.count)")
+                    .font(Theme.ui(11, weight: .regular))
+                    .foregroundStyle(Theme.dim)
+                    .padding(.horizontal, 6)
+            }
+        }
+        .panel(accent: Theme.cyan, padding: 10)
+        .frame(maxWidth: 640, alignment: .leading)
+    }
+
+    private func row(_ command: SlashCommand, active: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("/" + command.name + (command.argumentHint.isEmpty ? "" : " " + command.argumentHint))
+                .font(Theme.body)
+                .foregroundStyle(active ? Theme.gold : Theme.ice)
+                .lineLimit(1)
+                .layoutPriority(1)
+            Text(command.description)
+                .font(Theme.ui(12, weight: .regular))
+                .foregroundStyle(Theme.dim)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .padding(.vertical, 3)
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(active ? Theme.gold.opacity(0.12) : .clear)
+        .contentShape(Rectangle())
     }
 }
 

@@ -36,6 +36,8 @@ final class Session: ObservableObject, Identifiable {
     @Published var images: [Data] = []
     var pastes: [Int: String] = [:]
     @Published private(set) var inputHistory: [String] = []
+    @Published private(set) var slashCommands: [SlashCommand] = []
+    private var slashCommandsDirectory: String?
     @Published var liveModel: String?
     @Published private(set) var outfit = Int.random(in: 0..<1000)
     /// Every workspace's git state, so the status line and overview can show each repo, not just the one in view.
@@ -411,6 +413,31 @@ final class Session: ObservableObject, Identifiable {
     private static let terminalSlashCommands = ["login": "auth login", "logout": "auth logout", "status": "auth status",
                                                 "upgrade": "update", "plugin": "plugin", "doctor": "doctor"]
 
+    /// Asks the CLI which commands it knows in this folder, which an `initialize` request answers without starting a turn.
+    func loadSlashCommands() {
+        guard slashCommandsDirectory != directory else { return }
+        slashCommandsDirectory = directory
+        let process = claudeProcess(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                                     "--no-session-persistence"])
+        let out = Pipe(), stdin = Pipe()
+        process.standardOutput = out
+        process.standardInput = stdin
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return }
+        write(["type": "control_request", "request_id": "commands", "request": ["subtype": "initialize"]], to: stdin.fileHandleForWriting)
+        try? stdin.fileHandleForWriting.close()
+        Task {
+            for await line in Self.lines(of: out) {
+                guard let data = line.data(using: .utf8),
+                      let event = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let response = (event["response"] as? [String: Any])?["response"] as? [String: Any],
+                      let commands = response["commands"] as? [[String: Any]] else { continue }
+                let terminal = Self.terminalSlashCommands.map { SlashCommand(name: $0.key, description: "Runs claude \($0.value) in the terminal") }
+                slashCommands = (commands.map(SlashCommand.init) + terminal).sorted { $0.name < $1.name }
+            }
+        }
+    }
+
     private static func cliCommand(for text: String) -> String? {
         let words = text.trimmed.split(separator: " ", maxSplits: 1).map(String.init)
         guard let first = words.first, first.hasPrefix("/"),
@@ -783,8 +810,8 @@ final class Session: ObservableObject, Identifiable {
     }
 
     /// The CLI reads stream-json from stdin: the opening user message, then answers to permission requests.
-    private func write(_ object: [String: Any]) {
-        guard let input, var data = try? JSONSerialization.data(withJSONObject: object) else { return }
+    private func write(_ object: [String: Any], to handle: FileHandle? = nil) {
+        guard let input = handle ?? input, var data = try? JSONSerialization.data(withJSONObject: object) else { return }
         data.append(0x0A)
         try? input.write(contentsOf: data)
     }

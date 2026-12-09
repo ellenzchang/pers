@@ -122,3 +122,17 @@ struct PermissionPrompt {
         }
     }
 }
+
+struct SlashCommand: Hashable {
+    var name: String
+    var description: String
+    var argumentHint = ""
+}
+
+extension SlashCommand {
+    init(json: [String: Any]) {
+        name = json["name"] as? String ?? ""
+        description = json["description"] as? String ?? ""
+        argumentHint = json["argumentHint"] as? String ?? ""
+    }
+}
