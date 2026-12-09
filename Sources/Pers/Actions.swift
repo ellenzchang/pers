@@ -20,12 +20,8 @@ struct Action: Codable, Identifiable, Equatable {
     }
 
     func script(choice: String?) -> String {
-        let chosen = choice.map { ["export CHOICE=" + shellQuoted($0)] } ?? []
+        let chosen = choice.map { ["export CHOICE=" + $0.shellQuoted] } ?? []
         return (chosen + variables.map { "export " + $0 } + [command]).joined(separator: "\n")
-    }
-
-    private func shellQuoted(_ text: String) -> String {
-        "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     /// Variables named like credentials whose value is typed in rather than looked up, so they'd sit in plain text in the save file.

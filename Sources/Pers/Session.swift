@@ -407,10 +407,21 @@ final class Session: ObservableObject, Identifiable {
         return match.map { String($0.dropFirst(draft.count)) }
     }
 
+    /// Slash commands `claude -p` refuses because they need a terminal, mapped to the CLI subcommand that does the same.
+    private static let terminalSlashCommands = ["login": "auth login", "logout": "auth logout", "status": "auth status",
+                                                "upgrade": "update", "plugin": "plugin", "doctor": "doctor"]
+
+    private static func cliCommand(for text: String) -> String? {
+        let words = text.trimmed.split(separator: " ", maxSplits: 1).map(String.init)
+        guard let first = words.first, first.hasPrefix("/"),
+              let subcommand = terminalSlashCommands[String(first.dropFirst())] else { return nil }
+        return ([claudePath.shellQuoted, subcommand] + words.dropFirst()).joined(separator: " ")
+    }
+
     /// A terminal command and a Claude turn can run at the same time, but only one of each. Returns whether it was sent.
     @discardableResult
     func send(_ text: String) -> Bool {
-        let command = text.hasPrefix("!") || text.hasPrefix(Self.terminalMarker) ? String(text.dropFirst()) : nil
+        let command = text.hasPrefix("!") || text.hasPrefix(Self.terminalMarker) ? String(text.dropFirst()) : Self.cliCommand(for: text)
         // thefuck asks for confirmation through Claude's permission prompt, so it takes Claude's turn.
         let usesClaude = command == nil || command?.trimmed == "fuck"
         guard usesClaude ? !isBusy : !isRunningShell, !text.trimmed.isEmpty || !images.isEmpty else { return false }

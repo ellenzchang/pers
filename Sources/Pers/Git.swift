@@ -396,4 +396,5 @@ extension StringProtocol {
 
 extension String {
     var nilIfEmpty: String? { isEmpty ? nil : self }
+    var shellQuoted: String { "'" + replacingOccurrences(of: "'", with: "'\\''") + "'" }
 }
