@@ -24,8 +24,8 @@ struct MapView: View {
                 .padding(.horizontal, 18)
                 .zIndex(1)
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(Page.allCases, id: \.self) { page in
-                    Button { open(page) } label: { row(page) }
+                ForEach(Array(Page.allCases.enumerated()), id: \.element) { index, page in
+                    Button { open(page) } label: { row(page, number: index + 1) }
                         .buttonStyle(.plain)
                 }
             }
@@ -33,7 +33,7 @@ struct MapView: View {
             .padding(.bottom, 18)
             .panel(accent: Theme.gold, padding: 18, opacity: 1)
             .overlay(alignment: .bottomTrailing) {
-                KeyHints(hints: [(KeyAction.label(.down, .up), "select"), (KeyAction.select.label, "go"), (KeyAction.label(.back, .map), "back")])
+                KeyHints(hints: [(KeyAction.label(.down, .up), "select"), ("1-\(Page.allCases.count)", "open"), (KeyAction.select.label, "go"), (KeyAction.label(.back, .map), "back")])
                     .padding(.horizontal, 10)
                     .background(Slant(amount: 6).fill(Theme.deep.opacity(0.9)))
                     .padding(.trailing, 18)
@@ -52,12 +52,13 @@ struct MapView: View {
         }
     }
 
-    private func row(_ page: Page) -> some View {
+    private func row(_ page: Page, number: Int) -> some View {
         let active = page == selected
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(active ? "▶" : "○")
                 .foregroundStyle(active ? Theme.gold : Theme.dim)
                 .frame(width: 14)
+            Text("\(number)").font(Theme.ui(11, weight: .bold)).foregroundStyle(active ? Theme.gold : Theme.dim)
             Text(page.title).foregroundStyle(active ? Theme.gold : Theme.ice)
             if page == .keybindings {
                 Text(Keymap.shared.preset.title.uppercased()).font(Theme.ui(11, weight: .bold)).foregroundStyle(Theme.dim)
@@ -72,6 +73,10 @@ struct MapView: View {
     private func handle(_ press: KeyPress) -> KeyPress.Result {
         let pages = Page.allCases
         let index = pages.firstIndex(of: selected) ?? 0
+        if press.phase == .down, press.modifiers.isEmpty, let number = Int(press.characters), pages.indices.contains(number - 1) {
+            open(pages[number - 1])
+            return .handled
+        }
         switch press.action(in: .navigation) {
         case .back: store.showingMap = false
         case .down: selected = pages[min(index + 1, pages.count - 1)]
