@@ -126,20 +126,24 @@ enum Git {
 
     static func diff(_ base: DiffBase, at directory: String) async -> [FileDiff] {
         let ref = base == .main ? [run(["merge-base", "main", "HEAD"], in: directory)?.trimmed ?? "main"] : []
-        return await diff(against: ref, at: directory)
+        return await diff(against: ref, includingUntracked: true, at: directory)
     }
 
     static func diff(of commit: Commit, at directory: String) async -> [FileDiff] {
-        await diff(against: ["\(commit.id)^!"], at: directory)
+        await diff(against: ["\(commit.id)^!"], includingUntracked: false, at: directory)
     }
 
-    private static func diff(against ref: [String], at directory: String) async -> [FileDiff] {
-        let paths = (run(["diff"] + ref + ["--name-only", "-z"], in: directory) ?? "")
-            .split(separator: "\0").map(String.init)
+    private static func diff(against ref: [String], includingUntracked: Bool, at directory: String) async -> [FileDiff] {
+        let paths = { (args: [String]) in (run(args, in: directory) ?? "").split(separator: "\0").map(String.init) }
+        let tracked = paths(["diff"] + ref + ["--name-only", "-z"]).map { ($0, ref + ["--", $0]) }
+        let untracked = includingUntracked
+            ? paths(["ls-files", "--others", "--exclude-standard", "-z"]).map { ($0, ["--no-index", "--", "/dev/null", $0]) }
+            : []
+        let files = (tracked + untracked).sorted { $0.0 < $1.0 }
         return await withTaskGroup(of: (Int, FileDiff).self) { group in
-            for (index, path) in paths.enumerated() {
+            for (index, (path, args)) in files.enumerated() {
                 group.addTask {
-                    let output = execute(["diff"] + ref + ["--no-color", "--no-ext-diff", "--", path], in: directory).stdout
+                    let output = execute(["diff", "--no-color", "--no-ext-diff"] + args, in: directory).stdout
                     return (index, FileDiff(path: path, lines: parse(output)))
                 }
             }

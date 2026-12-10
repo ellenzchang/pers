@@ -111,7 +111,7 @@ final class Navigator: ObservableObject {
 
     func moveFile(by delta: Int, in diff: [FileDiff]) {
         guard let index = diff.firstIndex(where: { $0.id == file(in: diff)?.id }) else { return }
-        diffPath = diff[min(max(index + delta, 0), diff.count - 1)].id
+        diffPath = diff[(index + delta + diff.count) % diff.count].id
     }
 
     func message(in messages: [ChatMessage]) -> ChatMessage? {
