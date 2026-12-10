@@ -447,61 +447,68 @@ struct DialogueBox: View {
                 }
                 .padding(.horizontal, 18)
                 .zIndex(1)
-                ZStack(alignment: .topLeading) {
-                    if session.draft.isEmpty {
-                        Text(placeholder)
-                            .font(Theme.body)
-                            .foregroundStyle(Theme.dim)
-                            .padding(.leading, 5)
+                VStack(alignment: .leading, spacing: 6) {
+                    ZStack(alignment: .topLeading) {
+                        if session.draft.isEmpty {
+                            Text(placeholder)
+                                .font(Theme.body)
+                                .foregroundStyle(Theme.dim)
+                                .padding(.leading, 5)
+                        }
+                        if let suggestion {
+                            (Text(session.draft).foregroundStyle(.clear) + Text(suggestion).foregroundStyle(Theme.dim))
+                                .font(draftFont)
+                                .padding(.leading, 5)
+                                .allowsHitTesting(false)
+                        }
+                        if session.awaitingSecret && inTerminal {
+                            SecureField("", text: $session.draft)
+                                .textFieldStyle(.plain)
+                                .font(draftFont)
+                                .foregroundStyle(plateColor)
+                                .padding(.leading, 5)
+                                .focused($focused)
+                                .onSubmit(send)
+                                .onAppear { focused = true }
+                        } else {
+                            TextEditor(text: $session.draft)
+                                .font(draftFont)
+                                .foregroundStyle(isShell ? plateColor : Theme.text)
+                                .scrollContentBackground(.hidden)
+                                .focused($focused)
+                                .background(DraftKeys(session: session, onImagePaste: pasteImages, onBack: closeCommit))
+                                .background(DraftFormatting(text: session.draft))
+                                .onKeyPress(phases: [.down, .repeat], action: navigate)
+                                .onKeyPress(phases: [.down, .repeat], action: choose)
+                                .onKeyPress(phases: [.down, .repeat], action: input)
+                                .onChange(of: session.prompt?.step) {
+                                    navigator.promptIndex = 0
+                                    navigator.typingAnswer = false
+                                }
+                                .onChange(of: session.draft) {
+                                    if let historyIndex, shownEntry != session.inputHistory[historyIndex] { self.historyIndex = nil }
+                                    commandIndex = 0
+                                    if session.draft.hasPrefix("/") { session.loadSlashCommands() }
+                                }
+                        }
                     }
-                    if let suggestion {
-                        (Text(session.draft).foregroundStyle(.clear) + Text(suggestion).foregroundStyle(Theme.dim))
+                    .background(alignment: .topLeading) {
+                        Text(session.draft + " ")
                             .font(draftFont)
-                            .padding(.leading, 5)
-                            .allowsHitTesting(false)
+                            .padding(.horizontal, 5)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .hidden()
+                            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { draftHeight = $0 }
                     }
-                    if session.awaitingSecret && inTerminal {
-                        SecureField("", text: $session.draft)
-                            .textFieldStyle(.plain)
-                            .font(draftFont)
-                            .foregroundStyle(plateColor)
-                            .padding(.leading, 5)
-                            .focused($focused)
-                            .onSubmit(send)
-                            .onAppear { focused = true }
-                    } else {
-                        TextEditor(text: $session.draft)
-                            .font(draftFont)
-                            .foregroundStyle(isShell ? plateColor : Theme.text)
-                            .scrollContentBackground(.hidden)
-                            .focused($focused)
-                            .background(DraftKeys(session: session, onImagePaste: pasteImages, onBack: closeCommit))
-                            .background(DraftFormatting(text: session.draft))
-                            .onKeyPress(phases: [.down, .repeat], action: navigate)
-                            .onKeyPress(phases: [.down, .repeat], action: choose)
-                            .onKeyPress(phases: [.down, .repeat], action: input)
-                            .onChange(of: session.prompt?.step) {
-                                navigator.promptIndex = 0
-                                navigator.typingAnswer = false
-                            }
-                            .onChange(of: session.draft) {
-                                if let historyIndex, shownEntry != session.inputHistory[historyIndex] { self.historyIndex = nil }
-                                commandIndex = 0
-                                if session.draft.hasPrefix("/") { session.loadSlashCommands() }
-                            }
+                    .frame(height: commandMatches.isEmpty ? nil : draftHeight + 4, alignment: .top)
+                    if !commandMatches.isEmpty {
+                        CommandPicker(commands: commandMatches, highlighted: min(commandIndex, commandMatches.count - 1), pick: complete)
+                            .padding(.bottom, 12)
                     }
-                }
-                .background(alignment: .topLeading) {
-                    Text(session.draft + " ")
-                        .font(draftFont)
-                        .padding(.horizontal, 5)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .hidden()
-                        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { draftHeight = $0 }
                 }
                 .padding(.top, 8)
-                .frame(height: navigator.active ? 28 : min(max(draftHeight + 24, 112), 300))
+                .frame(height: commandMatches.isEmpty ? (navigator.active ? 28 : min(max(draftHeight + 24, 112), 300)) : nil, alignment: .top)
                 .clipped()
                 .animation(.easeOut(duration: 0.15), value: navigator.active)
                 .background(Theme.codeBackground.opacity(isShell && !inTerminal ? 0.9 : 0))
@@ -515,13 +522,6 @@ struct DialogueBox: View {
                         .offset(y: 10)
                 }
                 .animation(.easeOut(duration: 0.15), value: isShell)
-                .overlay(alignment: .topLeading) {
-                    if !commandMatches.isEmpty {
-                        CommandPicker(commands: commandMatches, highlighted: min(commandIndex, commandMatches.count - 1), pick: complete)
-                            .alignmentGuide(.top) { $0[.bottom] + 4 }
-                            .preference(key: HoverCardShown.self, value: true)
-                    }
-                }
             }
 
             CommandMenu(entries: menuEntries, compact: navigator.active)
@@ -1196,11 +1196,9 @@ private struct CommandPicker: View {
                 Text("\(highlighted + 1)/\(commands.count)")
                     .font(Theme.ui(11, weight: .regular))
                     .foregroundStyle(Theme.dim)
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, 5)
             }
         }
-        .panel(accent: Theme.cyan, padding: 10)
-        .frame(maxWidth: 640, alignment: .leading)
     }
 
     private func row(_ command: SlashCommand, active: Bool) -> some View {
@@ -1217,7 +1215,7 @@ private struct CommandPicker: View {
                 .truncationMode(.tail)
         }
         .padding(.vertical, 3)
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(active ? Theme.gold.opacity(0.12) : .clear)
         .contentShape(Rectangle())
