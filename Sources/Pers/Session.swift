@@ -619,7 +619,7 @@ final class Session: ObservableObject, Identifiable {
         }
         shell.onPrompt = { [weak self] status, cwd in
             guard let self else { return }
-            if cwd != (terminalDirectory ?? directory) { follow(cwd) }
+            if sessionId == nil && !isBusy { directory = cwd } else if cwd != (terminalDirectory ?? directory) { follow(cwd) }
             terminalDirectory = cwd
             finishCommand(interrupted: status == 130)
         }
