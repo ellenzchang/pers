@@ -923,7 +923,7 @@ final class Session: ObservableObject, Identifiable {
 
     private func notifyWaiting() {
         hasUnread = true
-        NSApp.requestUserAttention(.criticalRequest)
+        NSApp.requestUserAttention(.informationalRequest)
     }
 
     nonisolated static func message(from block: [String: Any]) -> ChatMessage? {
