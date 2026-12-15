@@ -59,20 +59,23 @@ struct DiffView: View {
             .onChange(of: current?.id) { scroller.position.scrollTo(x: 0, y: 0) }
             .onChange(of: navigator.diffLine) { scroller.position.scrollTo(id: navigator.line(in: session.diff)) }
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(session.diff) { file in
-                        Button { navigator.diffPath = file.id } label: {
-                            Chip(active: file.id == current?.id, color: Theme.cyan) {
-                                Text((file.path as NSString).lastPathComponent).lineLimit(1)
+            VStack(spacing: 0) {
+                if !session.diff.isEmpty { DiffTotal(files: session.diff) }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(session.diff) { file in
+                            Button { navigator.diffPath = file.id } label: {
+                                Chip(active: file.id == current?.id, color: Theme.cyan) {
+                                    Text((file.path as NSString).lastPathComponent).lineLimit(1)
+                                }
                             }
+                            .buttonStyle(.plain)
+                            .help(file.path)
                         }
-                        .buttonStyle(.plain)
-                        .help(file.path)
                     }
+                    .padding(8)
+                    .padding(.bottom, 24)
                 }
-                .padding(8)
-                .padding(.bottom, 24)
             }
             .frame(width: 240)
             .background(Theme.deep.opacity(0.6))
@@ -87,6 +90,23 @@ struct DiffView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct DiffTotal: View {
+    var files: [FileDiff]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text("\(files.count) file\(files.count == 1 ? "" : "s")").foregroundStyle(Theme.dim)
+            Spacer()
+            Text("+\(files.reduce(0) { $0 + $1.added })").foregroundStyle(Theme.green)
+            Text("  \u{2212}\(files.reduce(0) { $0 + $1.removed })").foregroundStyle(Theme.red)
+        }
+        .font(Theme.code)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Theme.deep.opacity(0.6))
     }
 }
 
