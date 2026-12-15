@@ -1052,7 +1052,15 @@ final class AppStore: ObservableObject {
     @Published var page = Page.sessions
     @Published var showingMap = false
     @Published var requestFolder: String?
-    @Published var selectedRequestId: UUID?
+    @Published var selectedRequestId: UUID? {
+        didSet {
+            guard let request = requests.first(where: { $0.id == selectedRequestId }) else { return }
+            lastRequestIds[request.repo] = request.id.uuidString
+        }
+    }
+    var lastRequestIds = UserDefaults.standard.dictionary(forKey: lastRequestsKey) as? [String: String] ?? [:] {
+        didSet { UserDefaults.standard.set(lastRequestIds, forKey: Self.lastRequestsKey) }
+    }
     @Published var savedFolders = UserDefaults.standard.stringArray(forKey: foldersKey) ?? [] {
         didSet { UserDefaults.standard.set(savedFolders, forKey: Self.foldersKey) }
     }
@@ -1070,6 +1078,7 @@ final class AppStore: ObservableObject {
 
     private static let selectedKey = "selectedSession"
     private static let foldersKey = "requestFolders"
+    private static let lastRequestsKey = "lastRequests"
 
     private static let supportDirectory: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]

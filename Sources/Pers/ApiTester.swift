@@ -101,7 +101,9 @@ extension AppStore {
 
     func openFolder(_ path: String?) {
         requestFolder = path
-        selectedRequestId = requests.first { $0.repo == path }?.id
+        let folderRequests = requests.filter { $0.repo == path }
+        let last = path.flatMap { lastRequestIds[$0] }.flatMap(UUID.init(uuidString:))
+        selectedRequestId = folderRequests.first { $0.id == last }?.id ?? folderRequests.first?.id
     }
 
     func createFolder(_ path: String) {
