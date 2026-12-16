@@ -536,6 +536,7 @@ struct DialogueBox: View {
         .onChange(of: store.showingPullRequests) { if !store.showingPullRequests { focused = true } }
         // A focused input would take the keyboard back from the terminal.
         .onChange(of: session.showingTerminal) { focused = !session.showingTerminal }
+        .onChange(of: session.showingDiff) { navigator.active = session.showingDiff }
         .onTapGesture { if session.isTalking { session.skipTyping() } }
         .sheet(isPresented: $loading) {
             LoadData(session: session)
