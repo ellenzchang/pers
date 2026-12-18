@@ -1087,7 +1087,6 @@ final class AppStore: ObservableObject {
         return dir
     }()
     private static let saveURL = supportDirectory.appendingPathComponent("tabs.json")
-    static let seededGlobalKey = "seededGlobalActions"
     static let actionsURL = supportDirectory.appendingPathComponent("actions.json")
     static let requestsURL = supportDirectory.appendingPathComponent("requests.json")
     static let responsesURL = supportDirectory.appendingPathComponent("responses.json")
@@ -1101,7 +1100,6 @@ final class AppStore: ObservableObject {
         let lastSelected = UserDefaults.standard.string(forKey: Self.selectedKey).flatMap(UUID.init)
         selectedId = sessions.first { $0.id == lastSelected }?.id ?? sessions.first?.id
         reloadActions()
-        seedGlobalActions()
         watchSaveFiles()
         loadRequests()
         loadResponses()

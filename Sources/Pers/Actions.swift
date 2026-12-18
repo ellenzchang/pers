@@ -35,15 +35,6 @@ struct Action: Codable, Identifiable, Equatable {
         }
     }
 
-    /// Google renders its AI Overview with JavaScript, so a headless Chrome fetches the page and Claude pulls the overview out of its text.
-    static let googleAISummary = Action(command: """
-        query=$(osascript -e 'text returned of (display dialog "Google query:" default answer "")') || exit 1
-        url="https://www.google.com/search?q=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote_plus(sys.argv[1]))' "$query")"
-        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --disable-gpu --virtual-time-budget=10000 --dump-dom "$url" 2>/dev/null \
-          | python3 -c 'import re, sys; print(re.sub(r"\\s+", " ", re.sub(r"<(script|style)[^>]*>.*?</\\1>|<[^>]+>", " ", sys.stdin.read(), flags=re.S)))' \
-          | claude -p "This is the text of a Google results page for the query '$query'. Output only the AI Overview, or say there isn't one."
-        """, nickname: "Google AI summary")
-
     private var variables: [String] {
         environment.split(separator: "\n").map(\.trimmed)
             .filter { !$0.isEmpty && !$0.hasPrefix("#") }
@@ -166,12 +157,6 @@ extension AppStore {
 
     func upsert(_ action: Action) {
         if let index = actions.firstIndex(where: { $0.id == action.id }) { actions[index] = action } else { actions.append(action) }
-    }
-
-    func seedGlobalActions() {
-        guard !UserDefaults.standard.bool(forKey: Self.seededGlobalKey) else { return }
-        UserDefaults.standard.set(true, forKey: Self.seededGlobalKey)
-        actions.append(Action.googleAISummary)
     }
 
     func reloadActions() {
