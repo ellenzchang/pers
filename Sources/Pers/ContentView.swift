@@ -271,7 +271,7 @@ struct StatusLine: View {
 
     /// Collapses the pull requests into one summary badge, then the repos into the one in view, when listing them all would get cut off.
     var body: some View {
-        ViewThatFits(in: .horizontal) {
+        FirstFitting {
             line(summarizing: false, allRepos: true)
             line(summarizing: true, allRepos: true)
             line(summarizing: true, allRepos: false)
@@ -317,6 +317,7 @@ struct StatusLine: View {
         .lineLimit(1)
         .padding(.horizontal, 10)
         .background(Slant(amount: 6).fill(Theme.deep.opacity(0.9)))
+        .modifier(HiddenWhenSquashed())
     }
 
     private var separator: some View { Text("│").foregroundStyle(Theme.dim) }
@@ -348,6 +349,43 @@ struct StatusLine: View {
             Text("◔ \(StatusHUD.compact(used))").foregroundStyle(Theme.dim)
                 .help("Context tokens used; the window size shows after the next reply")
         }
+    }
+}
+
+/// Shows the first subview whose ideal width fits, like ViewThatFits, which re-measures its children on every layout pass
+/// and made switching sessions lag.
+private struct FirstFitting: Layout {
+    func makeCache(subviews: Subviews) -> [CGSize] { subviews.map { $0.sizeThatFits(.unspecified) } }
+
+    func updateCache(_ cache: inout [CGSize], subviews: Subviews) { cache = makeCache(subviews: subviews) }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout [CGSize]) -> CGSize {
+        let size = cache[fitting(proposal.width, cache)]
+        return CGSize(width: min(size.width, proposal.width ?? .infinity), height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout [CGSize]) {
+        let chosen = fitting(bounds.width, cache)
+        for (index, subview) in subviews.enumerated() {
+            subview.place(at: bounds.origin, proposal: index == chosen ? ProposedViewSize(bounds.size) : .zero)
+        }
+    }
+
+    private func fitting(_ width: CGFloat?, _ sizes: [CGSize]) -> Int {
+        sizes.firstIndex { $0.width <= width ?? .infinity } ?? sizes.count - 1
+    }
+}
+
+/// Hides a view FirstFitting gives no room. Not clipped, so the line it picks can still raise hover cards above itself.
+private struct HiddenWhenSquashed: ViewModifier {
+    @ViewState private var squashed = false
+
+    func body(content: Content) -> some View {
+        content
+            .frame(minWidth: 0, minHeight: 0)
+            .onGeometryChange(for: Bool.self, of: { $0.size == .zero }) { squashed = $0 }
+            .opacity(squashed ? 0 : 1)
+            .allowsHitTesting(!squashed)
     }
 }
 

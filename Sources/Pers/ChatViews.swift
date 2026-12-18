@@ -35,6 +35,16 @@ struct MessageLog: View {
     @ObservedObject var session: Session
     @ObservedObject var scroller: LogScroller
     @ObservedObject var navigator: Navigator
+    /// Index of the oldest message rendered; older ones load in pages as the log is scrolled up, so a long log opens fast.
+    @ViewState private var start: Int?
+    /// Where to put the log once the rest of it has been added above; until then the offset points into the earliest messages.
+    /// A row rather than an offset, as the added rows only have estimated heights.
+    @ViewState private var reanchor: (id: AnyHashable, anchor: UnitPoint)?
+
+    private static let page = 40
+    private static let nearTop: CGFloat = 200
+
+    private var firstShown: Int { min(start ?? max(session.messages.count - Self.page, 0), session.messages.count) }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -42,7 +52,7 @@ struct MessageLog: View {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     if session.messages.isEmpty { EmptyQuest() }
                     let selectedId = navigator.active ? navigator.message(in: session.boxedMessages)?.id : nil
-                    ForEach(session.messages) { message in
+                    ForEach(session.messages[firstShown...]) { message in
                         let hovered = message.id == selectedId
                         let running = message.id == session.terminalMessageId
                         MessageRow(message: message, text: session.visibleText(of: message),
@@ -63,7 +73,13 @@ struct MessageLog: View {
             .scrollPosition($scroller.position)
             .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) {
                 scroller.track($1)
+                if let reanchor, $1.contentSize.height != $0.contentSize.height {
+                    self.reanchor = nil
+                    proxy.scrollTo(reanchor.id, anchor: reanchor.anchor)
+                }
                 if scroller.followsBottom && !navigator.active { navigator.newMessage = false }
+                // Only on crossing in, as the offset stays near the top until the earlier rows are scrolled past.
+                if firstShown > 0 && $0.contentOffset.y >= Self.nearTop && $1.contentOffset.y < Self.nearTop { showEarlier(proxy) }
             }
             .onChange(of: session.messages.count) {
                 let userInitiated = session.messages.last.map { [.user, .shell].contains($0.speaker) } ?? false
@@ -75,12 +91,18 @@ struct MessageLog: View {
                 let userInitiated = session.boxedMessages.last.map { [.user, .shell].contains($0.speaker) } ?? false
                 if !userInitiated && (navigator.active || !scroller.followsBottom) { navigator.newMessage = true }
             }
+            // Ahead of the selection's handler: entering navigation also selects the last message, which must not scroll before the rest of the log is in.
+            .onChange(of: navigator.active) {
+                guard navigator.active else { return }
+                showAll()
+                centerSoon(proxy)
+            }
             .onChange(of: navigator.messageId) {
                 if navigator.message(in: session.boxedMessages)?.id == session.boxedMessages.last?.id { navigator.newMessage = false }
                 centerSelection(proxy)
             }
-            .onChange(of: navigator.active) { if navigator.active { centerSoon(proxy) } }
             .onAppear {
+                start = navigator.active ? 0 : firstShown
                 scrollDown(proxy, animated: false)
                 // Opened on a message picked from the overview.
                 if navigator.active { centerSoon(proxy) }
@@ -127,13 +149,33 @@ struct MessageLog: View {
     private func centerSoon(_ proxy: ScrollViewProxy) {
         Task {
             try? await Task.sleep(for: .milliseconds(200))
+            reanchor = nil
             centerSelection(proxy)
         }
     }
 
     private func centerSelection(_ proxy: ScrollViewProxy) {
+        // An animation aimed before the rest of the log is added would carry on to where the selection used to be.
+        guard reanchor == nil else { return }
         guard let id = navigator.message(in: session.boxedMessages)?.id else { return }
         withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id, anchor: .top) }
+    }
+
+    /// Navigation gets the whole log up front: rows added above mid-navigation land at estimated heights, and the log jumps once they are measured.
+    private func showAll() {
+        guard firstShown > 0 else { return }
+        if !scroller.followsBottom, let selected = navigator.message(in: session.boxedMessages)?.id {
+            reanchor = (selected, .top)
+        } else {
+            reanchor = ("bottom", .bottom)
+        }
+        start = 0
+    }
+
+    private func showEarlier(_ proxy: ScrollViewProxy) {
+        let anchor = session.messages[firstShown].id
+        start = max(firstShown - Self.page, 0)
+        DispatchQueue.main.async { proxy.scrollTo(anchor, anchor: .top) }
     }
 
     private var pullRequestHint: [(key: String, action: String)] {
